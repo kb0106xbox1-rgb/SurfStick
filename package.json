@@ -1,0 +1,21 @@
+{
+  "name": "surfstick",
+  "productName": "SurfStick",
+  "version": "1.0.0",
+  "description": "Controller-friendly file explorer and web browser for Xbox mode on Windows",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/drives.js && node test/space.js && node test/tools.js && electron test/drive.js files && electron test/drive.js web && electron test/drive.js web2 && electron test/drive.js tabs && electron test/drive.js extras && electron test/drive.js jobs && electron test/drive.js look && electron test/drive.js space && electron test/drive.js player && electron test/drive.js undo && electron test/drive.js private && electron test/drive.js apps && electron test/drive.js theme && electron test/drive.js home && electron test/drive.js tools && electron test/migrate.js && electron test/quit.js twice && electron test/quit.js stuck",
+    "package": "node test/build.js dist"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.3"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "yauzl": "^3.4.0"
+  }
+}

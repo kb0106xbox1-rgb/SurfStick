@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; object-src 'none'">
+<title>SurfStick</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <img id="logo" src="logo.png" alt="SurfStick">
+  <nav>
+    <button id="goHome">Home</button>
+    <button id="goFiles">Files</button>
+    <button id="goWeb">Browser</button>
+    <button id="goApps">Games</button>
+    <b class="key View" title="View button"></b>
+  </nav>
+  <button id="download" title="Show downloads" hidden></button>
+  <div id="padState" class="off" title="No controller"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 6h10c3 0 4 3 5 8 .700 4-2.500 6-5 2.500L15.500 15h-7L7 16.500C4.500 20 1.300 18 2 14c1-5 2-8 5-8zm0 3v1.500H5.500V12H7v1.500h1.500V12H10v-1.500H8.500V9zm9 0a1.200 1.200 0 1 0 0 2.400A1.200 1.200 0 0 0 16 9zm2 2.200a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z"/></svg></div>
+  <time id="clock"></time>
+</header>
+<main>
+  <section id="home" hidden><div id="shelves"></div></section>
+  <section id="files">
+    <aside id="places"></aside>
+    <div id="pane">
+      <div id="pathBar"><h1 id="folderName"></h1><p id="folderPath"></p><p id="status"></p></div>
+      <div id="job" hidden><span></span><b></b><div></div></div>
+      <div id="rows"></div>
+    </div>
+  </section>
+  <section id="web" hidden>
+    <div id="tabs"></div>
+    <button id="address"></button>
+    <div id="pages">
+      <div id="start"><h1>Where to?</h1><p id="privateNote" hidden>Pages you visit here aren't added to your history, and sign-ins are forgotten when you close your private tabs. Files you download are kept, and websites or your internet provider can still see your visit.</p><div id="tiles"></div></div>
+      <div id="loadError" hidden><h1>This page didn't load</h1><p></p></div>
+      <div id="cursor" hidden><svg class="arrow" viewBox="0 0 24 24"><path d="M4 2l15 11.5-7 1L8.500 21z" fill="#fff" stroke="#0e1513" stroke-width="1.600" stroke-linejoin="round"/></svg><svg class="hand" viewBox="0 0 26 30"><path d="M10 1.6c1.1 0 2 .9 2 2v8.6h.6v-1.8c0-1.1.9-2 2-2s2 .9 2 2v2.2h.4v-1.4c0-1.1.9-2 2-2s2 .9 2 2v2h.3c0-1.1.9-2 2-2s2 .9 2 2V19c0 5.2-3.4 9.4-8.8 9.4h-1.7c-3.1 0-5.2-1.5-6.9-3.8L2 17.6c-.7-1-.5-2.4.5-3.1 1-.7 2.4-.5 3.1.5L8 18.4V3.6c0-1.1.9-2 2-2z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 12.2V16.5M16.6 12.6V16.5M21 13.2V16.5" stroke="#000" stroke-width="1.2" stroke-linecap="round"/></svg></div>
+    </div>
+  </section>
+  <section id="apps" hidden><h1 id="appTitle"></h1><div id="appList"></div></section>
+</main>
+<div id="page" hidden><header><h1></h1><p></p></header><div id="pageRows"></div></div>
+<div id="viewer" hidden></div>
+<div id="menuWrap" hidden><div id="menu"><h2></h2><p></p><div></div></div></div>
+<div id="osk" hidden><div id="oskText"><label></label><div></div></div><input id="voice" tabindex="-1" aria-label="Voice typing" autocomplete="off" spellcheck="false"><div id="oskKeys"></div></div>
+<div id="toast" role="status"></div>
+<footer id="hints"></footer>
+<script src="core.js"></script>
+<script src="sounds.js"></script>
+<script src="keyboard.js"></script>
+<script src="files.js"></script>
+<script src="player.js"></script>
+<script src="browser.js"></script>
+<script src="pages.js"></script>
+<script src="space.js"></script>
+<script src="apps.js"></script>
+<script src="tools.js"></script>
+<script src="home.js"></script>
+<script src="input.js"></script>
+</body>
+</html>
