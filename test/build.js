@@ -10,6 +10,7 @@ const wanted = new Set(['main.js', 'preload.js', 'page.js', 'jobs.js', 'drives.j
     ignore: (p) => { const top = p.replace(/\\/g, '/').split('/').filter(Boolean)[0]; return !!top && !wanted.has(top); }
   });
   fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.md'), path.join(dir, 'THIRD-PARTY-NOTICES.md'));
+  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE-SurfStick.txt')); // plain LICENSE there is Electron's
   const asar = require('@electron/asar'), packed = path.join(dir, 'resources', 'app.asar');
   const extra = Object.keys(asar.getRawHeader(packed).header.files).filter((f) => !wanted.has(f)), mb = fs.statSync(packed).size / 1e6;
   for (const f of ['main.js', 'preload.js', 'page.js', 'jobs.js', 'drives.js', 'space.js', 'eject.js', 'ui/index.html', 'ui/space.js', 'ui/player.js', 'ui/apps.js', 'ui/home.js', 'ui/sounds.js', 'ui/tools.js', 'recycle.js', 'apps.js', 'zip.js', 'dupes.js', 'network.js']) asar.statFile(packed, path.normalize(f));

@@ -51,3 +51,7 @@ The bottom of the screen always shows what the buttons do right now.
 ## Credits
 
 Link jumping and the hand pointer are adapted from [JoyChromium](https://github.com/lippdev/joychromium) (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## License
+
+[MIT](LICENSE). The parts made by others keep their own licenses, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
