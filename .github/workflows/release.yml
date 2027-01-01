@@ -1,0 +1,36 @@
+# Builds SurfStick and adds it to the Releases page whenever a version tag such as v1.0.0 is pushed.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check that the tag matches the app's version
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: node test/drives.js
+      - run: node test/space.js
+      - run: node test/tools.js
+      - run: npm run package
+      - name: Check that the finished app opens and closes
+        timeout-minutes: 3
+        shell: bash
+        run: SURFSTICK_MAIN="$(pwd -W)/dist/SurfStick-win32-x64/resources/app.asar/main.js" npx electron test/quit.js window
+      - name: Zip it
+        shell: pwsh
+        run: Compress-Archive -Path dist/SurfStick-win32-x64 -DestinationPath "SurfStick-$env:GITHUB_REF_NAME-windows-x64.zip"
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "SurfStick-$GITHUB_REF_NAME-windows-x64.zip" --verify-tag --title "SurfStick ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md

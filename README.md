@@ -13,7 +13,11 @@ A file explorer, web browser and game launcher for Windows that you run entirely
 - **Tools:** Recycle Bin, duplicate finder, disk space view and safe USB eject
 - **Looks:** colors, your own background, and Xbox or PlayStation button pictures
 
-## Run it
+## Download
+
+Get the newest zip from the [Releases page](https://github.com/kb0106xbox1-rgb/SurfStick/releases), extract the whole folder and open `SurfStick.exe`.
+
+## Build it yourself
 
 You need Windows 11 (64-bit) and [Node.js](https://nodejs.org). In this folder:
 
