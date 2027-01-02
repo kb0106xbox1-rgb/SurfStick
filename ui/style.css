@@ -60,6 +60,9 @@ main>section{position:absolute;inset:0}
 .row .size,.row .date,.row small{color:var(--dim);font-size:16px}
 .row small{margin-left:12px}
 .row.cut{opacity:.5}
+.drop{outline:3px solid var(--lime);outline-offset:-3px}
+#folderPath button{color:inherit;font-size:inherit;padding:1px 4px;border-radius:5px}
+#folderPath button:hover{background:var(--raise);color:var(--text)}
 /* as a list */
 #rows:not(.grid) .row{display:grid;grid-template-columns:40px minmax(0,1fr) 130px 190px;align-items:center;gap:12px;width:100%;height:56px;margin-bottom:4px;padding:0 16px;border-radius:8px}
 #rows:not(.grid) .art{width:38px;height:38px;border-radius:4px}

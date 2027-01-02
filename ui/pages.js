@@ -76,6 +76,8 @@ const settingsList = [
   { group: 'Files', key: 'sort', label: 'Sort by', options: [['name', 'Name'], ['date', 'Newest first'], ['size', 'Largest first']], normal: 'name', after: () => Files.resort() },
   { group: 'Files', key: 'showHidden', label: 'Hidden items', options: [[false, 'Hidden'], [true, 'Shown']], normal: false, after: () => Files.resort() },
   { group: 'Files', key: 'fileView', label: 'Show files as', options: [['tiles', 'Tiles'], ['list', 'List']], normal: 'tiles', after: () => Files.resort() },
+  { group: 'SurfStick', key: 'autoUpdate', label: 'Look for updates', options: onOff, normal: true },
+  { group: 'SurfStick', label: 'Version', value: () => `${Updates.version}, check for updates`, run: () => Updates.look(true) },
   { group: 'SurfStick', label: 'Reset settings', value: 'Bookmarks and history stay', run: () => openMenu('Reset all settings?', [
     { label: 'Keep my settings' },
     { label: 'Reset', bad: true, run: () => {
@@ -214,6 +216,7 @@ function appMenu() {
   const running = Downloads.active().length, task = Files.state.busy;
   const quit = () => pc.call('quit');
   openMenu('SurfStick', [
+    ...Updates.item,
     ...(music ? [{ label: `Music: ${music.name}`, run: Player.backgroundMenu }] : []),
     ...[['files', 'Go to files'], ['web', 'Go to browser'], ['apps', 'Go to games'], ['home', 'Go to home']].filter(([m]) => m !== App.mode).map(([m, label]) => ({ label, run: () => App.switchTo(m) })),
     { label: running ? `Downloads (${running} running)` : 'Downloads', run: Downloads.open },

@@ -218,7 +218,7 @@ app.whenReady().then(async () => {
     await tap('a'); s = await st(); check('A opens folder', s.path.endsWith('alpha'), JSON.stringify(s));
     await tap('b'); s = await st(); check('B goes up, keeps place', s.path === box && s.name === 'alpha', JSON.stringify(s));
     await tap('rt'); s = await st(); check('RT jumps to end', s.at === 33); await shot('files');
-    await focus('note.txt'); await tap('x'); await shot('menu'); await choose('Copy'); await focus('alpha'); await tap('a'); await tap('x'); await choose('Paste');
+    await focus('note.txt'); await tap('x'); await shot('menu'); await choose('Copy'); await focus('alpha'); await tap('a'); await tap('x'); await choose('Paste'); await choose('Keep both');
     check('paste never overwrites', fs.readFileSync(path.join(box, 'alpha', 'note.txt'), 'utf8') === 'original' && fs.existsSync(path.join(box, 'alpha', 'note (1).txt')), fs.readdirSync(path.join(box, 'alpha')).join());
     await go(box); await focus('beta'); await tap('x'); await choose('Cut'); await focus('alpha'); await tap('a', 'x'); await choose('Paste');
     check('cut and paste moves', fs.existsSync(path.join(box, 'alpha', 'beta')) && !fs.existsSync(path.join(box, 'beta')));

@@ -21,7 +21,9 @@ const Files = (() => {
   let places = [], dir = null, all = [], entries = [], at = 0, top = 0, side = false, placeAt = 0, loads = 0, busy = '';
   const picked = new Set();
   let find = null; // {query, root, id, done} while search results are shown
-  let clip = null; // {op: 'copy' | 'move', paths}
+  let clip = null; // {op: 'copy' | 'move', paths, carry}; carry: Y drops it in the folder being looked at
+  const carrying = () => !!clip?.carry && !find && !busy;
+  const backs = [], nexts = []; // folders visited, for back and forward
 
   const placeIcons = {
     Home: 'M12 3l9 8h-2.500v9h-5v-6h-3v6h-5v-9H3z', Desktop: 'M2 4h20v13h-8v2h3v2H7v-2h3v-2H2zm2 2v9h16V6z', Documents: icons.text,
@@ -75,7 +77,7 @@ const Files = (() => {
   }
 
   let opening = null; // a folder on a drive that's still starting up
-  async function go(path, keep) {
+  async function go(path, keep, trail) {
     const mine = ++loads;
     if (find) pc.call('stopSearch');
     try {
@@ -92,9 +94,14 @@ const Files = (() => {
       const r = await pc.call('list', path);
       if (mine !== loads) return; // a newer folder was opened meanwhile
       if (!dir || dir.path !== r.path || find) { picked.clear(); at = 0; top = 0; }
+      if (dir && !same(dir.path, r.path)) {
+        if (trail) { trail.from.pop(); trail.to.push(dir.path); } else { backs.push(dir.path); nexts.length = 0; if (backs.length > 100) backs.shift(); }
+        anchor = null;
+      }
       find = null; dir = r; all = r.entries;
       for (const p of picked) if (!all.some((e) => e.path === p)) picked.delete(p);
       arrange(keep);
+      if (keep) moveTo(at); // or it could be below the edge of the screen
       if (App.settings.lastFolder !== r.path) { App.settings.lastFolder = r.path; if (App.settings.startFolder === 'last') App.save(); }
       const match = places.findIndex((p) => p.path.toLowerCase() === path.toLowerCase());
       if (match >= 0) placeAt = match;
@@ -105,6 +112,7 @@ const Files = (() => {
     draw();
     App.refresh();
   }
+  const travel = (from, to) => { if (from.length) go(from.at(-1), dir.path, { from, to }); };
   const reload = (keep) => find ? search(find.query, keep || current()?.path) : go(dir.path, keep || current()?.path);
 
   // ---------- search ----------
@@ -161,14 +169,15 @@ const Files = (() => {
       if (p.drive) b.append(el('small', '', p.state === 'ok' ? `${bytes(p.free)} free of ${bytes(p.total)}` : p.state === 'starting' ? 'Getting ready…' : p.state === 'stuck' ? 'Not responding' : "Can't be read"));
       if (side && i === placeAt) b.classList.add('focus');
       b.onclick = () => { if (p.run) return p.run(); side = false; go(p.path); };
+      if (!p.run && (!p.drive || p.state === 'ok')) landing(b, p.path);
       b.oncontextmenu = () => { side = true; placeAt = i; draw(); placeMenu(p); };
       return b;
     }));
     if (side) $('#places .focus')?.scrollIntoView({ block: 'nearest' });
     if (!dir) return;
     $('#folderName').textContent = find ? `Results for "${find.query}"` : dir.path.split('\\').filter(Boolean).pop();
-    $('#folderPath').textContent = find ? `In ${dir.path}` : dir.path;
-    $('#status').textContent = (find && !find.done ? 'Searching…  ' : '') + (picked.size ? `${picked.size} selected` : `${entries.length} item${entries.length === 1 ? '' : 's'}${find?.capped ? ', showing the first 1,000' : ''}`);
+    if (find) $('#folderPath').textContent = `In ${dir.path}`; else crumbs();
+    $('#status').textContent = (find && !find.done ? 'Searching…  ' : '') + (carrying() ? `${clip.op === 'move' ? 'Moving' : 'Copying'} ${plural(clip.paths)}` : picked.size ? `${picked.size} selected` : `${entries.length} item${entries.length === 1 ? '' : 's'}${find?.capped ? ', showing the first 1,000' : ''}`);
     const c = cols(), n = rowCount();
     $('#rows').classList.toggle('grid', tiled());
     $('#rows').style.setProperty('--cols', c);
@@ -191,11 +200,48 @@ const Files = (() => {
       b.classList.toggle('picked', picked.has(e.path));
       b.classList.toggle('cut', clip?.op === 'move' && clip.paths.includes(e.path));
       if (!side && i === at) b.classList.add('focus');
-      b.onclick = () => { const again = !side && at === i; side = false; at = i; if (again) open(e); else draw(); App.refresh(); };
+      b.onclick = (ev) => {
+        const again = !side && at === i;
+        side = false; at = i;
+        if (ev.ctrlKey) { toggle(e.path); anchor = e.path; draw(); }
+        else if (ev.shiftKey) { const from = Math.max(0, entries.findIndex((x) => x.path === anchor)); picked.clear(); entries.slice(Math.min(from, i), Math.max(from, i) + 1).forEach((x) => picked.add(x.path)); draw(); }
+        else { picked.clear(); anchor = e.path; if (again) open(e); else draw(); }
+        App.refresh();
+      };
+      b.draggable = true;
+      b.ondragstart = (ev) => { dragged = picked.has(e.path) ? [...picked] : [e.path]; ev.dataTransfer.setData(DRAG, '1'); ev.dataTransfer.effectAllowed = 'copyMove'; };
+      if (e.isDir) landing(b, e.path);
       b.oncontextmenu = () => { side = false; at = i; draw(); menu(); };
       return b;
     }));
-    if (!entries.length) $('#rows').append(el('p', 'empty', !find ? `Nothing here yet. Press ${btn('X')} to make a folder or paste.` : find.done ? 'No files or folders match. Press R3 to search again.' : 'Searching…'));
+    if (!entries.length) $('#rows').append(el('p', 'empty', !find ? `Nothing here yet. Press ${carrying() ? `${btn('Y')} to put it here` : `${btn('X')} to make a folder or paste`}.` : find.done ? 'No files or folders match. Press R3 to search again.' : 'Searching…'));
+  }
+  const toggle = (p) => { if (!picked.delete(p)) picked.add(p); };
+  let anchor = null; // where a Shift+click selection starts
+
+  // ---------- mouse: dragging, and the path as buttons ----------
+  const DRAG = 'application/x-surfstick'; // so things dragged in from other apps are never mistaken for ours
+  let dragged = [];
+  // Like File Explorer: moves on the same drive, copies to another one. Ctrl always copies, Shift always moves.
+  const dragOp = (ev, to) => ev.ctrlKey ? 'copy' : ev.shiftKey || dragged[0].slice(0, 3).toLowerCase() === to.slice(0, 3).toLowerCase() ? 'move' : 'copy';
+  function landing(b, to) {
+    const fits = (ev) => !busy && ev.dataTransfer.types.includes(DRAG) && dragged.length && !dragged.some((p) => same(p, to) || `${to.toLowerCase()}\\`.startsWith(`${p.toLowerCase()}\\`));
+    b.ondragover = (ev) => { if (!fits(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = dragOp(ev, to); b.classList.add('drop'); };
+    b.ondragleave = () => b.classList.remove('drop');
+    b.ondrop = (ev) => { b.classList.remove('drop'); if (!fits(ev)) return; ev.preventDefault(); const paths = dragged, op = dragOp(ev, to); dragged = []; put(op, paths, to); };
+  }
+  function crumbs() {
+    const net = Network.is(dir.path), parts = dir.path.replace(/^\\\\/, '').split('\\').filter(Boolean), box = $('#folderPath');
+    box.replaceChildren();
+    parts.forEach((name, i) => {
+      if (i) box.append('\\');
+      if (net && !i) return box.append(`\\\\${name}`); // a computer's name alone isn't a folder
+      const to = net ? `\\\\${parts.slice(0, i + 1).join('\\')}` : i ? parts.slice(0, i + 1).join('\\') : `${name}\\`, b = el('button', '', name);
+      b.onclick = () => { side = false; go(to, dir.path); };
+      landing(b, to);
+      box.append(b);
+    });
+    if (!net && parts.length === 1) box.append('\\');
   }
   function moveTo(i) {
     at = clamp(i, 0, Math.max(0, entries.length - 1));
@@ -224,13 +270,22 @@ const Files = (() => {
   const nameOf = (p) => p.split('\\').filter(Boolean).pop();
   const folderOf = (p) => p.slice(0, p.lastIndexOf('\\')).replace(/^(.:)$/, '$1\\');
   function canUndo(label, run) { undos.push({ label, run }); if (undos.length > 20) undos.shift(); }
-  function learn(name, out, since) {
+  // Undoing something that replaced files also brings the old files back.
+  async function bringBack(replaced, since, run) {
+    if (!replaced?.length) return run();
+    const old = await pc.call('restore', replaced, since).catch(() => null);
+    await run();
+    if (old?.out.length) await pc.call('settle', old.out).catch((e) => toast(e.message, 6000));
+    await reload();
+    if (old?.out.length !== replaced.length) toast("The replaced files weren't all in the Recycle Bin any more, so some are still gone.", 8000);
+  }
+  function learn(name, out, since, replaced) {
     if (!out?.length || Network.is(out[0].to || out[0].from)) return false; // no Recycle Bin there
     const what = out.length === 1 ? `"${nameOf(out[0].from)}"` : `${out.length} items`, made = out.map((o) => o.to);
     const bin = () => work('Undoing…', 'moved to the Recycle Bin', 'trash', made);
     if (name === 'trash') canUndo(`deleting ${what}`, async () => { const r = await work('Restoring…', 'restored', 'restore', out.map((o) => o.from), since); if (r?.out?.length) await go(folderOf(r.out[0].to), r.out[0].to); });
-    else if (name === 'move') canUndo(`moving ${what}`, async () => { const r = await work('Moving back…', 'moved back', 'putBack', out); if (r?.out?.length) await go(folderOf(r.out[0].to), r.out[0].to); });
-    else if (name === 'copy') canUndo(`copying ${what}`, bin);
+    else if (name === 'move') canUndo(`moving ${what}`, () => bringBack(replaced, since, async () => { const r = await work('Moving back…', 'moved back', 'putBack', out); if (r?.out?.length) await go(folderOf(r.out[0].to), r.out[0].to); }));
+    else if (name === 'copy') canUndo(`copying ${what}`, () => bringBack(replaced, since, bin));
     else if (name === 'extract') canUndo(`extracting ${what}`, bin);
     else if (name === 'zip') canUndo(`making ${what}`, bin);
     else return false;
@@ -251,19 +306,66 @@ const Files = (() => {
     const since = Date.now();
     try {
       r = await pc.call(name, ...args);
-      const back = !undoing && learn(name, r.out, since);
-      toast(r.cancelled ? `Cancelled${r.done ? `. ${r.done} ${past} before that` : ''}` : r.failed.length ? `${r.done} ${past}, ${r.failed.length} failed\n${r.failed.slice(0, 3).join('\n')}` : `${r.done} ${past}${back && App.mode === 'files' && !App.layers.length ? `. Press ${btn('L3')} to undo` : ''}`, r.failed.length ? 8000 : 3500);
+      const back = !undoing && learn(name, r.out, since, r.replaced);
+      toast(r.cancelled ? `Cancelled${r.done ? `. ${r.done} ${past} before that` : ''}` : r.failed.length ? `${r.done} ${past}, ${r.failed.length} failed\n${r.failed.slice(0, 3).join('\n')}` : `${r.done} ${past}${r.skipped ? `, ${r.skipped} skipped` : ''}${back && App.mode === 'files' && !App.layers.length ? `. Press ${btn('L3')} to undo` : ''}`, r.failed.length ? 8000 : 3500);
       picked.clear();
     } catch (e) { toast(e.message, 8000); }
     busy = '';
-    await reload();
+    const landed = ['copy', 'move'].includes(name) && r?.out[0]?.to;
+    await reload(landed && !find && same(folderOf(landed), dir.path) ? landed : undefined);
     return r;
   }
-  const paste = () => {
-    const c = clip;
-    if (c.op === 'move') { clip = null; return work('Moving…', 'moved', 'move', c.paths, dir.path); }
-    return work('Copying…', 'copied', 'copy', c.paths, dir.path);
-  };
+  // Copies or moves into a folder, asking first if something there has the same name.
+  async function put(op, paths, to, started) {
+    if (busy) return toast('Wait for the current task to finish.');
+    if (op === 'move' && paths.every((p) => same(folderOf(p), to))) return toast(`${paths.length === 1 ? "It's" : "They're"} already in this folder`);
+    let taken;
+    try { taken = await pc.call('clashes', paths, to); } catch (e) { return toast(e.message, 6000); }
+    const run = (how) => { started?.(); return op === 'move' ? work('Moving…', 'moved', 'move', paths, to, how) : work('Copying…', 'copied', 'copy', paths, to, how); };
+    if (!taken.length) return run('both');
+    const files = taken.filter((x) => x.file).length, one = taken.length === 1;
+    openMenu(one ? `"${taken[0].name}" is already there` : `${taken.length} items are already there`, [
+      { label: 'Keep both', run: () => run('both') },
+      ...(files && !Network.is(to) ? [{ label: files === 1 ? 'Replace the old file' : 'Replace the old files', bad: true, run: () => run('replace') }] : []),
+      { label: one ? 'Skip it' : 'Skip them', run: () => run('skip') }, { label: 'Cancel' }
+    ], files && !Network.is(to) ? `Replaced files go to the Recycle Bin.${files < taken.length ? ' Folders are always kept.' : ''}` : '');
+  }
+  const paste = () => { const c = clip; return put(c.op, c.paths, dir.path, () => { if (clip === c && (c.op === 'move' || c.carry)) clip = null; }); };
+  function hold(op, paths, carry = false) {
+    clip = { op, paths, carry };
+    picked.clear(); draw(); App.refresh();
+    toast(carry ? `Open the folder you want, then press ${btn('Y')} to ${op === 'move' ? 'move' : 'copy'} ${plural(paths)} there` : `${plural(paths)} ready to ${op === 'move' ? 'move' : 'paste'}`, carry ? 6000 : 3500);
+  }
+  const letGo = () => { clip = null; draw(); App.refresh(); toast('Nothing was moved or copied'); };
+  function rename(old) {
+    const name = old.split('\\').pop(), isDir = entries.find((x) => x.path === old)?.isDir, dot = name.lastIndexOf('.');
+    Keyboard.open({
+      label: 'New name', value: name, caret: !isDir && dot > 0 ? dot : name.length, enter: 'Rename',
+      done: async (v) => {
+        if (v === name) return;
+        const now = old.slice(0, -name.length) + v;
+        if (!await attempt('rename', old, v)) return;
+        follow(old, now);
+        canUndo(`renaming "${name}"`, async () => { if (dir.path !== folderOf(now)) await go(folderOf(now)); if (await attempt('rename', now, name)) { follow(now, old); toast(`Renamed back to ${name}`); } });
+      }
+    });
+  }
+  function make(call, label, value) {
+    Keyboard.open({ label, value, caret: value.endsWith('.txt') ? value.length - 4 : value.length, enter: 'Create', done: async (v) => {
+      const made = `${dir.path.replace(/\\$/, '')}\\${v}`;
+      if (await attempt(call, dir.path, v) && !Network.is(made)) canUndo(`making "${v}"`, () => work('Undoing…', 'moved to the Recycle Bin', 'trash', [made]));
+    } });
+  }
+  const newFolder = () => make('mkdir', 'Folder name', 'New folder');
+  function remove(paths) {
+    if (Network.is(paths[0])) return openMenu(`Delete ${plural(paths)} for good?`, [
+      { label: 'Keep' }, { label: 'Delete for good', bad: true, run: () => work('Deleting…', 'deleted', 'deleteForGood', paths) }
+    ], 'Network folders have no Recycle Bin, so this can\'t be undone.');
+    openMenu(`Delete ${plural(paths)}?`, [
+      { label: 'Keep' }, { label: 'Move to Recycle Bin', bad: true, run: () => work('Deleting…', 'moved to the Recycle Bin', 'trash', paths) }
+    ], 'You can restore it from the Recycle Bin.');
+  }
+  const selectAll = () => { if (picked.size === entries.length) picked.clear(); else entries.forEach((x) => picked.add(x.path)); draw(); App.refresh(); };
   function zip(paths) {
     const into = folderOf(paths[0]), first = nameOf(paths[0]), isDir = entries.find((x) => x.path === paths[0])?.isDir, stem = isDir ? first : first.replace(/(?!^)\.[^.]+$/, '');
     Keyboard.open({ label: 'Name for the zip file', value: paths.length > 1 ? nameOf(into).replace(':', '') : stem, selectAll: true, enter: 'Make zip', done: async (v) => {
@@ -278,6 +380,7 @@ const Files = (() => {
 
   function menu() {
     const e = current(), paths = chosen(), items = [];
+    if (carrying()) items.push({ label: `${clip.op === 'move' ? 'Move' : 'Copy'} ${plural(clip.paths)} here`, run: paste }, { label: clip.op === 'move' ? 'Stop moving' : 'Stop copying', run: letGo });
     if (busy) items.push({ label: `Cancel ${busy.replace('…', '').toLowerCase()}`, bad: true, run: () => pc.call('cancelJob') });
     if (paths.length) {
       if (!picked.size) items.push({ label: 'Open', run: () => open(e) });
@@ -286,26 +389,13 @@ const Files = (() => {
       if (!picked.size && kindOf(e) === 'image') items.push({ label: 'Use as background', run: () => setBackground(e.path) });
       if (!picked.size && kindOf(e) === 'app' && !Apps.hasFile(e.path)) items.push({ label: 'Add to Games page', run: () => Apps.addFile(e.path) });
       if (!picked.size && !e.isDir) items.push({ label: 'Open in default app', run: () => external(e.path) });
-      items.push({ label: 'Copy', run: () => { clip = { op: 'copy', paths }; picked.clear(); draw(); toast(`${plural(paths)} ready to paste`); } },
-        { label: 'Cut', run: () => { clip = { op: 'move', paths }; picked.clear(); draw(); toast(`${plural(paths)} ready to move`); } });
+      items.push({ label: 'Copy', run: () => hold('copy', paths) },
+        { label: 'Cut', run: () => hold('move', paths) },
+        { label: 'Move to another folder', run: () => hold('move', paths, true) }, { label: 'Copy to another folder', run: () => hold('copy', paths, true) });
     }
     if (undos.length && !busy) items.push({ label: `Undo ${undos.at(-1).label}`, run: undo });
-    if (clip && !find) items.push({ label: `Paste ${plural(clip.paths)} here`, run: paste });
-    if (paths.length === 1) {
-      const name = paths[0].split('\\').pop();
-      const isDir = entries.find((x) => x.path === paths[0])?.isDir;
-      const dot = name.lastIndexOf('.');
-      items.push({ label: 'Rename', run: () => Keyboard.open({
-        label: 'New name', value: name, caret: !isDir && dot > 0 ? dot : name.length, enter: 'Rename',
-        done: async (v) => {
-          if (v === name) return;
-          const old = paths[0], now = old.slice(0, -name.length) + v;
-          if (!await attempt('rename', old, v)) return;
-          follow(old, now);
-          canUndo(`renaming "${name}"`, async () => { if (dir.path !== folderOf(now)) await go(folderOf(now)); if (await attempt('rename', now, name)) { follow(now, old); toast(`Renamed back to ${name}`); } });
-        }
-      }) });
-    }
+    if (clip && !clip.carry && !find) items.push({ label: `Paste ${plural(clip.paths)} here`, run: paste });
+    if (paths.length === 1) items.push({ label: 'Rename', run: () => rename(paths[0]) });
     const folder = paths.length === 1 ? entries.find((x) => x.path === paths[0] && x.isDir)?.path : paths.length ? null : dir.path;
     const star = folder && favoriteItem(folder);
     if (star) items.push(star);
@@ -313,24 +403,13 @@ const Files = (() => {
     if (folder) items.push({ label: 'Find duplicates', run: () => Dupes.open(folder) });
     if (paths.length && !busy) items.push({ label: 'Make a zip file', run: () => zip(paths) });
     items.push({ label: 'Search this folder', run: askSearch });
-    if (!find) items.push({ label: 'New folder', run: () => Keyboard.open({ label: 'Folder name', value: 'New folder', enter: 'Create', done: async (v) => {
-      const made = `${dir.path.replace(/\\$/, '')}\\${v}`;
-      if (await attempt('mkdir', dir.path, v) && !Network.is(made)) canUndo(`making "${v}"`, () => work('Undoing…', 'moved to the Recycle Bin', 'trash', [made]));
-    } }) });
-    if (paths.length && Network.is(paths[0])) items.push({ label: 'Delete', bad: true, run: () => openMenu(`Delete ${plural(paths)} for good?`, [
-      { label: 'Keep' }, { label: 'Delete for good', bad: true, run: () => work('Deleting…', 'deleted', 'deleteForGood', paths) }
-    ], 'Network folders have no Recycle Bin, so this can\'t be undone.') });
-    else if (paths.length) items.push({ label: 'Delete', bad: true, run: () => openMenu(`Delete ${plural(paths)}?`, [
-      { label: 'Keep' }, { label: 'Move to Recycle Bin', bad: true, run: () => work('Deleting…', 'moved to the Recycle Bin', 'trash', paths) }
-    ], 'You can restore it from the Recycle Bin.') });
+    if (!find) items.push({ label: 'New folder', run: newFolder }, { label: 'New text file', run: () => make('newFile', 'File name', 'New file.txt') });
+    if (paths.length) items.push({ label: 'Delete', bad: true, run: () => remove(paths) });
     const sort = App.settings.sort || 'name';
     const next = { name: 'date', date: 'size', size: 'name' }[sort];
     const change = (k, v) => () => { App.settings[k] = v; App.save(); arrange(current()?.path); moveTo(at); draw(); };
     items.push(
-      { label: picked.size === entries.length && picked.size ? 'Select none' : 'Select all', run: () => {
-        if (picked.size === entries.length) picked.clear(); else entries.forEach((x) => picked.add(x.path));
-        draw();
-      } },
+      { label: picked.size === entries.length && picked.size ? 'Select none' : 'Select all', run: selectAll },
       { label: `Sort by ${next} (now ${sort})`, run: change('sort', next) },
       { label: `${App.settings.showHidden ? 'Hide' : 'Show'} hidden items`, run: change('showHidden', !App.settings.showHidden) },
       { label: 'Refresh', run: () => find ? reload() : init() });
@@ -467,9 +546,9 @@ const Files = (() => {
         if (a === 'x') return menu();
         if (a === 'rs') return askSearch();
         if (a === 'ls') return undo();
+        if (a === 'y' && carrying()) return paste();
         if (a === 'y' && current()) {
-          const p = current().path;
-          if (!picked.delete(p)) picked.add(p);
+          toggle(current().path);
           moveTo(at + 1);
         }
         if (a === 'b') {
@@ -481,10 +560,23 @@ const Files = (() => {
       }
       draw();
     },
+    // The shortcuts everyone knows from File Explorer. Returns whether it was one.
+    shortcut(e) {
+      if (!dir) return false;
+      const key = e.key.toLowerCase(), paths = side ? [] : chosen();
+      const does = e.altKey ? { arrowleft: () => travel(backs, nexts), arrowright: () => travel(nexts, backs), arrowup: () => dir.parent && go(dir.parent, dir.path) }[key]
+        : e.ctrlKey ? { c: () => paths.length && hold('copy', paths), x: () => paths.length && hold('move', paths), v: () => clip && !find && paste(), a: selectAll, z: undo, f: askSearch, n: () => e.shiftKey && !find && newFolder() }[key]
+        : { delete: () => paths.length && remove(paths), f2: () => paths.length === 1 && rename(paths[0]), f5: () => reload() }[key];
+      if (!does) return false;
+      if (!e.repeat) { does(); App.refresh(); }
+      return true;
+    },
     hints: () => side ? [['A', 'Open'], ['X', 'Actions'], ['B', 'Back to files'], ['View', 'Browser'], ['Menu', 'App menu']]
-      : [['A', 'Open'], ['B', picked.size ? 'Clear selection' : find ? 'Close search' : 'Up a folder'], ['X', 'Actions'], ['Y', 'Select'], ['R3', 'Search'], ...(undos.length ? [['L3', 'Undo']] : []), ['LB', 'Page up'], ['RB', 'Page down'], ['View', 'Browser'], ['Menu', 'App menu']]
+      : [['A', 'Open'], ['B', picked.size ? 'Clear selection' : find ? 'Close search' : 'Up a folder'], ['X', 'Actions'], ['Y', carrying() ? `${clip.op === 'move' ? 'Move' : 'Copy'} here` : 'Select'], ['R3', 'Search'], ...(undos.length ? [['L3', 'Undo']] : []), ['LB', 'Page up'], ['RB', 'Page down'], ['View', 'Browser'], ['Menu', 'App menu']]
   };
   $('#rows').onwheel = (e) => { top += Math.sign(e.deltaY) * (tiled() ? cols() : 3); draw(); };
+  // The back and forward buttons on the side of a mouse.
+  addEventListener('mouseup', (e) => { if (App.mode === 'files' && !App.layers.length && dir) { if (e.button === 3) travel(backs, nexts); if (e.button === 4) travel(nexts, backs); } });
   addEventListener('resize', () => { if (dir && App.mode === 'files') { moveTo(at); draw(); } });
   App.modes.files = mode;
   const resort = () => { arrange(current()?.path); moveTo(at); draw(); };

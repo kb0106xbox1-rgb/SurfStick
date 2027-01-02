@@ -62,6 +62,7 @@
     if (e.target.tagName === 'WEBVIEW' || e.isComposing || e.key === 'Process' || e.key === 'Unidentified') return; // voice typing arrives as input events
     const top = App.target;
     if (top.key) { e.preventDefault(); top.key(e); return; }
+    if (top.shortcut?.(e)) { e.preventDefault(); return; }
     const a = keys[e.key];
     if (!a || e.ctrlKey || e.altKey || e.metaKey) return;
     e.preventDefault();
@@ -85,5 +86,6 @@
     App.switchTo(setting('startIn'));
     if (App.settings.adblock !== false) Web.setAdblock(true);
     await Files.init();
+    await Updates.init();
   })().catch((e) => toast(e.message, 10000));
 })();

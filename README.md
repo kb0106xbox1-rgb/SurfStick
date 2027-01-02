@@ -7,15 +7,18 @@ A file explorer, web browser and game launcher for Windows that you run entirely
 ## What it does
 
 - **Home:** unfinished videos, recent games and files, favorite websites and folders
-- **Files:** copy, move, rename, undo, search, zip and unzip, network folders, and a built-in video, music, picture and text viewer
+- **Files:** copy, move, drag and drop, rename, undo, search, zip and unzip, network folders, and a built-in video, music, picture and text viewer
 - **Browser:** tabs, private tabs, ad blocking, downloads, an on-screen keyboard and full-screen video controls
 - **Games:** your Steam, Xbox and Epic games and your apps, as tiles
 - **Tools:** Recycle Bin, duplicate finder, disk space view and safe USB eject
+- **Updates:** tells you when there's a new version, and installs it if you choose Update
 - **Looks:** colors, your own background, and Xbox or PlayStation button pictures
 
 ## Download
 
 Get the newest zip from the [Releases page](https://github.com/kb0106xbox1-rgb/SurfStick/releases), extract the whole folder and open `SurfStick.exe`.
+
+From version 1.1.0 on, SurfStick looks on that page for new versions when it opens. You can turn that off in Settings.
 
 ## Build it yourself
 
@@ -35,7 +38,7 @@ To make a standalone app, run `npm run package`. It lands in `dist/SurfStick-win
 | Button | Files | Browser |
 |---|---|---|
 | A / B | Open / up a folder | Click / back |
-| X / Y | Actions / select | Actions / search or address |
+| X / Y | Actions / select, or drop what you're moving | Actions / search or address |
 | LB, RB | Page up, down | Switch tab |
 | LT, RT | First, last item | Zoom out, in |
 | Left stick | Move | Cursor |
@@ -45,6 +48,8 @@ To make a standalone app, run `npm run package`. It lands in `dist/SurfStick-win
 | R3 | Search | Hide or show the toolbar |
 | View | Next page: Home, Files, Browser, Games | Same |
 | Menu | App menu, with Settings | Same |
+
+With a mouse and keyboard, Files works like File Explorer: drag and drop, Ctrl or Shift to select, Ctrl+C, X, V, A, Z and F, Delete, F2, and Alt with the arrow keys.
 
 The bottom of the screen always shows what the buttons do right now.
 

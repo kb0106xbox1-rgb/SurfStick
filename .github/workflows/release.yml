@@ -21,6 +21,8 @@ jobs:
       - run: node test/drives.js
       - run: node test/space.js
       - run: node test/tools.js
+      - run: node test/moves.js
+      - run: node test/update.js
       - run: npm run package
       - name: Check that the finished app opens and closes
         timeout-minutes: 3

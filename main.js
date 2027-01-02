@@ -180,6 +180,10 @@ const games = require('./apps.js')({ folder: app.getPath('userData'), shell, roo
 const recycle = require('./recycle.js')({ freeName, drives: readyDrives, forEach: forEachPath });
 const network = require('./network.js');
 
+// Only the finished app can replace itself, never a copy run from the source code.
+const updater = require('./updater.js')({ version: app.getVersion(), folder: path.dirname(process.execPath), data: app.getPath('userData'), enabled: app.isPackaged, send });
+let updateOnClose = false;
+
 const api = {
   ...games,
   ...recycle.api,
@@ -268,7 +272,7 @@ $z = [UIntPtr]::Zero; $k::keybd_event(0x5B,0,0,$z); $k::keybd_event(0x48,0,0,$z)
       return { text: data.toString(utf16 ? 'utf16le' : 'utf8').replace(/^\ufeff/, ''), truncated: size > limit };
     } finally { await h.close(); }
   },
-  ...require('./jobs.js')({ send, freeName, samePath, checkNotInside, friendly }),
+  ...require('./jobs.js')({ send, freeName, samePath, checkNotInside, friendly, trash: (p) => shell.trashItem(p) }),
   // Network folders have no Recycle Bin, so this is only for them.
   deleteForGood: (paths) => forEachPath(paths, (p) => { if (!p.startsWith('\\\\')) throw new Error('only for network folders'); return fsp.rm(p, { recursive: true }); }),
   trash: (paths) => forEachPath(paths, (p) => shell.trashItem(p)),
@@ -287,6 +291,15 @@ $z = [UIntPtr]::Zero; $k::keybd_event(0x5B,0,0,$z); $k::keybd_event(0x48,0,0,$z)
     await fsp.mkdir(dest);
     return dest;
   },
+  async newFile(dir, name) {
+    checkName(name);
+    const dest = path.join(dir, name);
+    if (await exists(dest)) throw new Error(`"${name}" already exists here.`);
+    await fsp.writeFile(dest, '', { flag: 'wx' });
+    return dest;
+  },
+  // Gives a restored file its own name back, if that name is free again.
+  async settle(pairs) { for (const p of pairs) if (!samePath(p.from, p.to) && !await exists(p.from)) await fsp.rename(p.to, p.from); },
   async loadSettings() { try { return JSON.parse(await fsp.readFile(settingsFile(), 'utf8')); } catch { return {}; } },
   // One write at a time, swapped into place, so a crash can't leave half a file.
   saveSettings(data) {
@@ -345,6 +358,17 @@ $z = [UIntPtr]::Zero; $k::keybd_event(0x5B,0,0,$z); $k::keybd_event(0x48,0,0,$z)
   async clearPrivate() {
     const s = session.fromPartition(PRIVATE);
     await s.clearStorageData(); await s.clearCache(); await s.clearAuthCache();
+  },
+  updateCheck: () => updater.check(),
+  updateDownload: () => updater.download(),
+  updateCancel: () => updater.cancel(),
+  updateOutcome: async () => ({ version: app.getVersion(), last: await updater.outcome() }),
+  async updateInstall(now) {
+    if (!updater.ready) throw new Error('The update isn\'t ready yet.');
+    if (!now) { updateOnClose = true; return; }
+    await updater.swap(true);
+    updateOnClose = false;
+    app.quit();
   },
   quit() { app.quit(); },
   minimize() { win.minimize(); }
@@ -455,12 +479,12 @@ if (!app.requestSingleInstanceLock()) {
     if (w !== win) return;
     closing = true;
     // Whatever else happens, never stay behind without a window.
-    setTimeout(() => app.exit(0), 3000);
+    setTimeout(() => app.exit(0), updateOnClose ? 15000 : 3000); // starting the update helper can take a moment
   }));
   app.whenReady().then(() => { setUpWebSession(session.fromPartition('persist:web')); setUpWebSession(session.fromPartition(PRIVATE)); createWindow(); });
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', (e) => {
     // Let a settings write in progress finish.
-    if (saving) { e.preventDefault(); const last = saving; saving = null; last.catch(() => {}).then(() => app.quit()); }
+    if (saving) { e.preventDefault(); const last = saving; saving = null; last.catch(() => {}).then(() => updateOnClose && updater.swap(false)).catch(() => {}).then(() => app.quit()); }
   });
 }

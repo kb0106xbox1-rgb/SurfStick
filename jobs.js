@@ -11,12 +11,12 @@ const CHUNK = 4 * 1024 * 1024;
 const cancelled = () => Object.assign(new Error('Cancelled'), { code: 'CANCELLED' });
 const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
 
-module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
+module.exports = ({ send, freeName, samePath, checkNotInside, friendly, trash }) => {
   let job = null, search = null;
 
   async function run(op, items, prepare, each) {
     if (job) throw new Error('Wait for the current task to finish.');
-    const j = job = { op, got: 0, total: 0, name: '', cancelled: false, child: null };
+    const j = job = { op, got: 0, total: 0, name: '', cancelled: false, child: null, skipped: 0, replaced: [], made: new Set() };
     const report = () => send('job', { op, got: j.got, total: j.total, name: j.name });
     report();
     const timer = setInterval(report, 150);
@@ -29,6 +29,7 @@ module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
         if (j.cancelled) break;
         try { const to = await each(item, j); done++; if (to) out.push({ from: item, to }); } catch (e) {
           if (e.code === 'CANCELLED') break;
+          if (e.code === 'SKIPPED') { j.skipped++; continue; }
           failed.push(`${path.basename(item)}: ${friendly(e)}`);
         }
       }
@@ -39,7 +40,7 @@ module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
       job = null;
       send('job', null);
     }
-    return { done, failed, out, cancelled: j.cancelled };
+    return { done, failed, out, cancelled: j.cancelled, skipped: j.skipped, replaced: j.replaced };
   }
   const check = (j) => { if (j.cancelled) throw cancelled(); };
 
@@ -109,6 +110,21 @@ module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
       throw e;
     }
     return dest;
+  }
+
+  // Puts one item in a folder. When a file with its name is already there, `how` decides: 'both', 'skip' or 'replace'.
+  // The old file only goes to the Recycle Bin once the new one has safely arrived beside it.
+  async function place(src, dir, how, j, carry) {
+    const want = path.join(dir, path.basename(src)), key = want.toLowerCase();
+    const old = samePath(src, want) || j.made.has(key) ? null : await fsp.lstat(want).catch(() => null);
+    if (old && how === 'skip') throw Object.assign(new Error('Skipped'), { code: 'SKIPPED' });
+    const swap = old?.isFile() && how === 'replace' && (await fsp.lstat(src)).isFile();
+    const dest = await carry();
+    j.made.add(dest.toLowerCase());
+    if (!swap) return dest;
+    try { await trash(want); await fsp.rename(dest, want); } catch (e) { throw new Error(`the old file couldn't be replaced, so the new one is called "${path.basename(dest)}" (${friendly(e)})`); }
+    j.made.add(key); j.replaced.push(want);
+    return want;
   }
 
   async function moveAcross(src, dir, j, name) {
@@ -252,12 +268,23 @@ module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
   }
 
   return {
-    copy: (paths, dir) => run('Copying', paths, async (j) => {
+    // Which items would meet something with the same name.
+    async clashes(paths, dir) {
+      const out = [];
+      for (const p of paths) {
+        const want = path.join(dir, path.basename(p));
+        const [a, b] = samePath(p, want) ? [] : await Promise.all([p, want].map((x) => fsp.lstat(x).catch(() => null)));
+        if (a && b) out.push({ name: path.basename(p), file: a.isFile() && b.isFile() });
+      }
+      return out;
+    },
+
+    copy: (paths, dir, how = 'both') => run('Copying', paths, async (j) => {
       for (const p of paths) j.total += await measure(p, j).catch((e) => { if (e.code === 'CANCELLED') throw e; return 0; });
       await checkSpace(dir, j.total);
-    }, (p, j) => copyInto(p, dir, j)),
+    }, (p, j) => place(p, dir, how, j, () => copyInto(p, dir, j))),
 
-    move: (paths, dir) => run('Moving', paths, async (j) => {
+    move: (paths, dir, how = 'both') => run('Moving', paths, async (j) => {
       const there = (await fsp.stat(dir)).dev;
       for (const p of paths) {
         const s = await fsp.lstat(p).catch(() => null);
@@ -267,10 +294,12 @@ module.exports = ({ send, freeName, samePath, checkNotInside, friendly }) => {
     }, async (src, j) => {
       if (samePath(path.dirname(src), dir)) return;
       checkNotInside(src, dir);
-      const dest = await freeName(dir, path.basename(src));
-      try { await fsp.rename(src, dest); return dest; } catch (e) { if (e.code !== 'EXDEV') throw e; }
-      // Different drive: the original is removed only after the whole copy succeeded.
-      return moveAcross(src, dir, j);
+      return place(src, dir, how, j, async () => {
+        const dest = await freeName(dir, path.basename(src));
+        try { await fsp.rename(src, dest); return dest; } catch (e) { if (e.code !== 'EXDEV') throw e; }
+        // Different drive: the original is removed only after the whole copy succeeded.
+        return moveAcross(src, dir, j);
+      });
     }),
 
     // Undoing a move: each item goes back to the exact folder and name it had.
